@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Debug the Query</title>
+
+<!-- simple dark theme -->
+<style>
+    body {
+        background-color: #0d1117;
+        color: #e6edf3;
+        font-family: system-ui, sans-serif;
+        margin: 0;
+        padding: 24px;
+    }
+
+    main {
+        max-width: 800px;
+        margin: 0 auto;
+    }
+
+    .card {
+        background-color: #161b22;
+        border: 1px solid #30363d;
+        border-radius: 8px;
+        padding: 16px;
+        margin: 16px 0;
+    }
+
+    textarea {
+        width: 100%;
+        height: 120px;
+        background-color: #0d1117;
+        color: #e6edf3;
+        border: 1px solid #30363d;
+        border-radius: 6px;
+        padding: 10px;
+        font-family: monospace;
+    }
+
+    button {
+        padding: 8px 16px;
+        border-radius: 6px;
+        border: 1px solid #30363d;
+        background-color: #21262d;
+        color: #e6edf3;
+        cursor: pointer;
+        margin-right: 8px;
+    }
+
+    button.primary {
+        background-color: #238636;
+        border-color: #238636;
+        color: #fff;
+    }
+</style>
+</head>
+
+<body>
+    <main>
+        <h1> Debug the Query </h1>
+        <p> Each query runs without error but returns the wrong rows. Find the bug and fix it. </p>
+
+        <!-- schema dropdown box -->
+        <div class="card">
+            <details>
+                <summary style="cursor: pointer; color: #4493f8;"> Databse tables </summary>
+                <div id="schema" style="margin-top: 10px;"> Schema will load here... </div>
+            </details>
+        </div>
+
+        <!-- task selection -->
+        <div style="margin: 16px 0;">
+            <label for="task">Task: </label>
+            <select id="task"
+                style="padding: 6px; background: #161b22; color: #e6edf3; border: 1px solid #30363d; border-radius: 6px;">
+                <option> Task 1: Orders per customer </option>
+            </select>
+        </div>
+
+        <!-- task question box -->
+        <div class="card">
+            <strong id="title"> Task 1: Orders per customer </strong>
+            <p id="question" style="margin: 8px 0 0;"> List every customer with the number of orders they have placed,
+                including customers who have never ordered. </p>
+        </div>
+
+        <!-- SQL editor -->
+        <textarea id="sql">SELECT c.name, COUNT(o.id) AS order_count
+FROM customers c
+JOIN orders o ON o.customer_id = c.id
+GROUP BY c.name;</textarea>
+
+        <!-- action buttons -->
+        <div style="margin: 16px 0;">
+            <button id="run"> Run query </button>
+            <button id="submit" class="primary"> Submit answer </button>
+            <button id="hint"> Show hint </button>
+            <button id="reset"> Reset </button>
+        </div>
+
+        <!-- results area -->
+        <div class="card">
+            <strong> Your result </strong>
+            <div id="result" style="margin-top: 10px;"> Run a query to see rows. </div>
+        </div>
+    </main>
+</body>
+
+</html>
