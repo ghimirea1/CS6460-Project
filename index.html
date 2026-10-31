@@ -1,60 +1,88 @@
 <!DOCTYPE html>
 <html lang="en">
 
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Debug the Query</title>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Debug the Query</title>
 
-<!-- simple dark theme -->
-<style>
-    body {
-        background-color: #0d1117;
-        color: #e6edf3;
-        font-family: system-ui, sans-serif;
-        margin: 0;
-        padding: 24px;
-    }
+    <!-- this is a simple dark theme -->
+    <style>
+        body {
+            background-color: #0d1117;
+            color: #e6edf3;
+            font-family: system-ui, sans-serif;
+            margin: 0;
+            padding: 24px;
+        }
 
-    main {
-        max-width: 800px;
-        margin: 0 auto;
-    }
+        main {
+            max-width: 800px;
+            margin: 0 auto;
+        }
 
-    .card {
-        background-color: #161b22;
-        border: 1px solid #30363d;
-        border-radius: 8px;
-        padding: 16px;
-        margin: 16px 0;
-    }
+        .card {
+            background-color: #161b22;
+            border: 1px solid #30363d;
+            border-radius: 8px;
+            padding: 16px;
+            margin: 16px 0;
+        }
 
-    textarea {
-        width: 100%;
-        height: 120px;
-        background-color: #0d1117;
-        color: #e6edf3;
-        border: 1px solid #30363d;
-        border-radius: 6px;
-        padding: 10px;
-        font-family: monospace;
-    }
+        /* feedback colors */
+        .ok {
+            color: #3fb950;
+        }
 
-    button {
-        padding: 8px 16px;
-        border-radius: 6px;
-        border: 1px solid #30363d;
-        background-color: #21262d;
-        color: #e6edf3;
-        cursor: pointer;
-        margin-right: 8px;
-    }
+        .bad {
+            color: #f85149;
+        }
 
-    button.primary {
-        background-color: #238636;
-        border-color: #238636;
-        color: #fff;
-    }
-</style>
+        textarea {
+            width: 100%;
+            height: 120px;
+            background-color: #0d1117;
+            color: #e6edf3;
+            border: 1px solid #30363d;
+            border-radius: 6px;
+            padding: 10px;
+            font-family: monospace;
+            box-sizing: border-box;
+        }
+
+        button {
+            padding: 8px 16px;
+            border-radius: 6px;
+            border: 1px solid #30363d;
+            background-color: #21262d;
+            color: #e6edf3;
+            cursor: pointer;
+            margin-right: 8px;
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        button.primary {
+            background-color: #238636;
+            border-color: #238636;
+            color: #fff;
+        }
+
+        /* result table */
+        table {
+            border-collapse: collapse;
+        }
+
+        th,
+        td {
+            border: 1px solid #30363d;
+            padding: 3px 8px;
+            text-align: left;
+        }
+    </style>
 </head>
 
 <body>
@@ -65,47 +93,193 @@
         <!-- schema dropdown box -->
         <div class="card">
             <details>
-                <summary style="cursor: pointer; color: #4493f8;"> Databse tables </summary>
+                <summary style="cursor: pointer; color: #4493f8;"> Database tables </summary>
                 <div id="schema" style="margin-top: 10px;"> Schema will load here... </div>
             </details>
         </div>
 
-        <!-- task selection -->
+        <!-- task selection, options are added by the script -->
         <div style="margin: 16px 0;">
             <label for="task">Task: </label>
             <select id="task"
                 style="padding: 6px; background: #161b22; color: #e6edf3; border: 1px solid #30363d; border-radius: 6px;">
-                <option> Task 1: Orders per customer </option>
             </select>
         </div>
 
         <!-- task question box -->
         <div class="card">
-            <strong id="title"> Task 1: Orders per customer </strong>
-            <p id="question" style="margin: 8px 0 0;"> List every customer with the number of orders they have placed,
-                including customers who have never ordered. </p>
+            <strong id="title"> Task title </strong>
+            <p id="question" style="margin: 8px 0 0;"> Question will load here... </p>
         </div>
 
         <!-- SQL editor -->
-        <textarea id="sql">SELECT c.name, COUNT(o.id) AS order_count
-FROM customers c
-JOIN orders o ON o.customer_id = c.id
-GROUP BY c.name;</textarea>
+        <textarea id="sql"></textarea>
 
         <!-- action buttons -->
         <div style="margin: 16px 0;">
             <button id="run"> Run query </button>
             <button id="submit" class="primary"> Submit answer </button>
-            <button id="hint"> Show hint </button>
+            <button id="hint" disabled> Show hint </button>
             <button id="reset"> Reset </button>
         </div>
+
+        <!-- feedback box will be hidden until you submit -->
+        <div id="feedback" class="card" style="display: none;"></div>
 
         <!-- results area -->
         <div class="card">
             <strong> Your result </strong>
             <div id="result" style="margin-top: 10px;"> Run a query to see rows. </div>
         </div>
+
+        <!-- loading status -->
+        <p id="status"> Loading database... </p>
     </main>
+
+    <!-- libraries and data -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/sql-wasm.js"></script>
+    <script src="seed.js"></script>
+    <script src="tasks.js"></script>
+    <script src="checker.js"></script>
+
+    <!-- our code -->
+    <script>
+        let db = null;
+        let current_task = TASKS[0];
+        let hints_shown = 0;
+
+        // 1. run a SQL query against our database
+        function run_sql(sql_string) {
+            const results = db.exec(sql_string);
+            if (results.length > 0) {
+                return results[results.length - 1];
+            }
+            return { columns: [], values: [] };
+        }
+
+        // turn query results into a simple HTML table
+        function render_table(res) {
+            if (!res.values || res.values.length === 0) {
+                return '<em>0 rows returned</em>';
+            }
+
+            let html = '<table><tr>';
+            for (let i = 0; i < res.columns.length; i++) {
+                html += '<th>' + res.columns[i] + '</th>';
+            }
+            html += '</tr>';
+
+            for (let i = 0; i < res.values.length; i++) {
+                html += '<tr>';
+                for (let j = 0; j < res.values[i].length; j++) {
+                    html += '<td>' + res.values[i][j] + '</td>';
+                }
+                html += '</tr>';
+            }
+            html += '</table>';
+            return html;
+        }
+
+        // load a task onto the screen
+        function load_task(index) {
+            current_task = TASKS[index];
+            hints_shown = 0;
+
+            document.getElementById('title').textContent = current_task.title;
+            document.getElementById('question').textContent = current_task.question;
+            document.getElementById('sql').value = current_task.broken;
+
+            document.getElementById('hint').disabled = true;
+            document.getElementById('feedback').style.display = 'none';
+            document.getElementById('result').textContent = 'Run a query to see rows.';
+        }
+
+        // button Actions
+        document.getElementById('run').onclick = function () {
+            try {
+                const sql = document.getElementById('sql').value;
+                const res = run_sql(sql);
+                document.getElementById('result').innerHTML = render_table(res);
+            } catch (err) {
+                document.getElementById('result').textContent = 'SQL Error: ' + err.message;
+            }
+        };
+
+        document.getElementById('submit').onclick = function () {
+            try {
+                const sql = document.getElementById('sql').value;
+                const learner_res = run_sql(sql);
+                const expected_res = run_sql(current_task.expected);
+
+                // compare using checker.js function
+                const comparison = compare_results(learner_res, expected_res);
+
+                document.getElementById('result').innerHTML = render_table(learner_res);
+
+                const feedback_box = document.getElementById('feedback');
+                feedback_box.style.display = 'block';
+                feedback_box.textContent = describe_comparison(comparison);
+                feedback_box.className = comparison.ok ? 'card ok' : 'card bad';
+
+                // If incorrect, unlock the hint button
+                if (!comparison.ok) {
+                    document.getElementById('hint').disabled = false;
+                }
+            } catch (err) {
+                document.getElementById('result').textContent = 'SQL Error: ' + err.message;
+            }
+        };
+
+        document.getElementById('hint').onclick = function () {
+            if (hints_shown < current_task.hints.length) {
+                const feedback_box = document.getElementById('feedback');
+                feedback_box.style.display = 'block';
+                feedback_box.textContent = 'Hint: ' + current_task.hints[hints_shown];
+                feedback_box.className = 'card bad';
+                hints_shown++;
+
+                if (hints_shown >= current_task.hints.length) {
+                    document.getElementById('hint').disabled = true;
+                }
+            }
+        };
+
+        document.getElementById('reset').onclick = function () {
+            const selected_index = document.getElementById('task').selectedIndex;
+            load_task(selected_index);
+        };
+
+        document.getElementById('task').onchange = function () {
+            load_task(this.selectedIndex);
+        };
+
+        // initialize SQLite database when page opens
+        initSqlJs({
+            locateFile: function (filename) {
+                return 'https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/' + filename;
+            }
+        }).then(function (SQL) {
+            db = new SQL.Database();
+            db.run(SEED_SQL); // loads mock data from seed.js
+
+            // populate the dropdown menu with tasks from tasks.js
+            const task_select = document.getElementById('task');
+            for (let i = 0; i < TASKS.length; i++) {
+                task_select.add(new Option(TASKS[i].title, i));
+            }
+
+            load_task(0);
+            document.getElementById('status').textContent = 'Database ready (SQLite running in your browser).';
+            document.getElementById('schema').innerHTML =
+                'customers (id, name, region, referred_by)<br>' +
+                'orders (id, customer_id, order_date, total)<br>' +
+                'order_items (order_id, product_id, qty)<br>' +
+                'products (id, name, price)';
+        }).catch(function (err) {
+            document.getElementById('status').textContent = 'Error loading database: ' + err.message;
+        });
+    </script>
+
 </body>
 
 </html>
