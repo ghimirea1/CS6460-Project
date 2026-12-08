@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Debug the Query: Assessment</title>
+
+    <style>
+        body {
+            background-color: #0d1117;
+            color: #e6edf3;
+            font-family: system-ui, sans-serif;
+            margin: 0;
+            padding: 24px;
+        }
+
+        main {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+
+        .card {
+            background-color: #161b22;
+            border: 1px solid #30363d;
+            border-radius: 8px;
+            padding: 16px;
+            margin: 16px 0;
+        }
+
+        textarea {
+            width: 100%;
+            height: 120px;
+            background-color: #0d1117;
+            color: #e6edf3;
+            border: 1px solid #30363d;
+            border-radius: 6px;
+            padding: 10px;
+            font-family: monospace;
+            box-sizing: border-box;
+        }
+
+        button {
+            padding: 8px 16px;
+            border-radius: 6px;
+            border: 1px solid #30363d;
+            background-color: #21262d;
+            color: #e6edf3;
+            cursor: pointer;
+            margin-right: 8px;
+        }
+
+        button.primary {
+            background-color: #238636;
+            border-color: #238636;
+            color: #fff;
+        }
+
+        label {
+            display: block;
+            margin: 6px 0;
+        }
+
+        table {
+            border-collapse: collapse;
+        }
+
+        th,
+        td {
+            border: 1px solid #30363d;
+            padding: 3px 8px;
+            text-align: left;
+        }
+
+        a {
+            color: #4493f8;
+        }
+    </style>
+</head>
+
+<body>
+    <main>
+        <h1> Assessment: Form A </h1>
+        <p> Fix each query so it returns the right rows, then say what kind of bug it was.
+            There are no hints and no feedback during the assessment. </p>
+        <p> <a href="index.html"> Back to practice </a> | Participant ID: <span id="participant"></span> </p>
+
+        <!-- shows one item at a time -->
+        <div id="item_area">
+            <div class="card">
+                <strong id="item_title"> Item </strong>
+                <p id="item_question" style="margin: 8px 0 0;"></p>
+            </div>
+
+            <textarea id="sql"></textarea>
+
+            <div style="margin: 16px 0;">
+                <button id="run"> Run query </button>
+            </div>
+
+            <div class="card">
+                <strong> Your result </strong>
+                <div id="result" style="margin-top: 10px;"> Run a query to see rows. </div>
+            </div>
+
+            <div class="card">
+                <strong> What kind of bug was in the original query? </strong>
+                <div id="options" style="margin-top: 10px;"></div>
+            </div>
+
+            <button id="save" class="primary"> Save answer and continue </button>
+        </div>
+
+        <!-- summary which is shown at the end -->
+        <div id="summary_area" class="card" style="display: none;">
+            <strong> Form A complete </strong>
+            <p id="summary"></p>
+            <button id="export" class="primary"> Export my results </button>
+        </div>
+
+        <p id="status"> Loading database... </p>
+    </main>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/sql-wasm.js"></script>
+    <script src="seed.js"></script>
+    <script src="hidden_seed.js"></script>
+    <script src="checker.js"></script>
+    <script src="assessment_items.js"></script>
+
+    <script>
+        let db = null;
+        let hidden_db = null;
+        let item_index = 0;
+        let answers = [];   // one record per item
+        const participant_id = 'P' + Math.floor(100000 + Math.random() * 900000);
+        document.getElementById('participant').textContent = participant_id;
+
+        // run a SQL query on a database which is the practice database unless another one is given
+        function run_sql(sql_string, database) {
+            const target = database || db;
+            const results = target.exec(sql_string);
+            if (results.length > 0) {
+                return results[results.length - 1];
+            }
+            return { columns: [], values: [] };
+        }
+
+        function render_table(res) {
+            if (!res.values || res.values.length === 0) {
+                return '<em>0 rows returned</em>';
+            }
+
+            let html = '<table><tr>';
+            for (let i = 0; i < res.columns.length; i++) {
+                html += '<th>' + res.columns[i] + '</th>';
+            }
+            html += '</tr>';
+
+            for (let i = 0; i < res.values.length; i++) {
+                html += '<tr>';
+                for (let j = 0; j < res.values[i].length; j++) {
+                    const cell = res.values[i][j];
+                    html += '<td>' + (cell === null ? '<em>NULL</em>' : cell) + '</td>';
+                }
+                html += '</tr>';
+            }
+            html += '</table>';
+            return html;
+        }
+
+        // show the current item
+        function load_item() {
+            const item = FORM_A[item_index];
+            document.getElementById('item_title').textContent = 'Item ' + (item_index + 1) + ' of ' + FORM_A.length;
+            document.getElementById('item_question').textContent = item.question;
+            document.getElementById('sql').value = item.broken;
+            document.getElementById('result').textContent = 'Run a query to see rows.';
+
+            let options_html = '';
+            for (let i = 0; i < BUG_OPTIONS.length; i++) {
+                options_html += '<label><input type="radio" name="bug" value="' + i + '"> ' + BUG_OPTIONS[i] + '</label>';
+            }
+            document.getElementById('options').innerHTML = options_html;
+        }
+
+        // a repair counts only if it works on the practice data and also on the hidden data
+        function check_repair(sql_string, item) {
+            try {
+                const practice_ok = compare_results(run_sql(sql_string), run_sql(item.expected)).ok;
+                const hidden_ok = compare_results(run_sql(sql_string, hidden_db), run_sql(item.expected, hidden_db)).ok;
+                return practice_ok && hidden_ok;
+            } catch (err) {
+                return false;   // a query with an error is not a correct repair
+            }
+        }
+
+        function show_summary() {
+            let repair_score = 0;
+            let diagnose_score = 0;
+            for (let i = 0; i < answers.length; i++) {
+                if (answers[i].repair_correct) { repair_score++; }
+                if (answers[i].diagnose_correct) { diagnose_score++; }
+            }
+            document.getElementById('item_area').style.display = 'none';
+            document.getElementById('summary_area').style.display = 'block';
+            document.getElementById('summary').textContent =
+                'Repair: ' + repair_score + ' of ' + FORM_A.length + '. Diagnose: ' + diagnose_score + ' of ' + FORM_A.length + '.';
+        }
+
+        document.getElementById('run').onclick = function () {
+            try {
+                const res = run_sql(document.getElementById('sql').value);
+                document.getElementById('result').innerHTML = render_table(res);
+            } catch (err) {
+                document.getElementById('result').textContent = 'SQL Error: ' + err.message;
+            }
+        };
+
+        document.getElementById('save').onclick = function () {
+            const item = FORM_A[item_index];
+            const sql = document.getElementById('sql').value;
+            const chosen = document.querySelector('input[name="bug"]:checked');
+
+            if (chosen === null) {
+                alert('Please choose the kind of bug before continuing.');
+                return;
+            }
+
+            answers.push({
+                item: item.id,
+                time: new Date().toISOString(),
+                submitted_sql: sql,
+                repair_correct: check_repair(sql, item),
+                chosen_bug: Number(chosen.value),
+                diagnose_correct: Number(chosen.value) === item.correct_option
+            });
+
+            item_index++;
+            if (item_index < FORM_A.length) {
+                load_item();
+            } else {
+                show_summary();
+            }
+        };
+
+        document.getElementById('export').onclick = function () {
+            const data = JSON.stringify({ participant: participant_id, form: 'A', answers: answers }, null, 2);
+            const blob = new Blob([data], { type: 'application/json' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = 'assessment-form-A-' + participant_id + '.json';
+            link.click();
+        };
+
+        // set up the databases when the page opens
+        initSqlJs({
+            locateFile: function (filename) {
+                return 'https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/' + filename;
+            }
+        }).then(function (SQL) {
+            db = new SQL.Database();
+            db.run(SEED_SQL);
+            hidden_db = new SQL.Database();
+            hidden_db.run(HIDDEN_SEED_SQL);
+
+            load_item();
+            document.getElementById('status').textContent = 'Database ready (SQLite running in your browser).';
+        }).catch(function (err) {
+            document.getElementById('status').textContent = 'Error loading database: ' + err.message;
+        });
+    </script>
+</body>
+
+</html>
