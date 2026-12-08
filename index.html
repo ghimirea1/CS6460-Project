@@ -71,6 +71,15 @@
             color: #fff;
         }
 
+        /* code blocks for the worked example */
+        pre {
+            background-color: #0d1117;
+            border: 1px solid #30363d;
+            border-radius: 6px;
+            padding: 10px;
+            overflow-x: auto;
+        }
+
         /* result table */
         table {
             border-collapse: collapse;
@@ -112,6 +121,14 @@
             <p id="question" style="margin: 8px 0 0;"> Question will load here... </p>
         </div>
 
+        <!-- worked example to study  first -->
+        <div class="card">
+            <details open>
+                <summary style="cursor: pointer; color: #4493f8;"> Worked example: study this first </summary>
+                <div id="example" style="margin-top: 10px;"></div>
+            </details>
+        </div>
+
         <!-- SQL editor -->
         <textarea id="sql"></textarea>
 
@@ -121,10 +138,22 @@
             <button id="submit" class="primary"> Submit answer </button>
             <button id="hint" disabled> Show hint </button>
             <button id="reset"> Reset </button>
+            <button id="export"> Export my progress </button>
         </div>
 
         <!-- feedback box will be hidden until you submit -->
         <div id="feedback" class="card" style="display: none;"></div>
+
+        <!-- reflection box, shown after a correct answer -->
+        <div id="reflection_box" class="card" style="display: none;">
+            <strong> Reflect </strong>
+            <p style="margin: 8px 0;"> In one sentence, what rule would have prevented this bug? </p>
+            <textarea id="reflection" style="height: 60px;"></textarea>
+            <div style="margin-top: 10px;">
+                <button id="save_reflection"> Save reflection </button>
+                <span id="reflection_status"></span>
+            </div>
+        </div>
 
         <!-- results area -->
         <div class="card">
@@ -139,18 +168,49 @@
     <!-- libraries and data -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/sql-wasm.js"></script>
     <script src="seed.js"></script>
+    <script src="hidden_seed.js"></script>
     <script src="tasks.js"></script>
     <script src="checker.js"></script>
 
-    <!-- our code -->
+    <!-- code -->
     <script>
         let db = null;
+        let hidden_db = null;   // a second database with different data, used to catch hard coded answers
         let current_task = TASKS[0];
         let hints_shown = 0;
+        let log_entries = [];   // every submit, hint and reflection is recorded here
 
-        // 1. run a SQL query against our database
-        function run_sql(sql_string) {
-            const results = db.exec(sql_string);
+        // record something the learner did (used for the progress export)
+        function log_event(type, details) {
+            log_entries.push({
+                time: new Date().toISOString(),
+                task: current_task.id,
+                type: type,
+                details: details
+            });
+        }
+
+        // make text safe to put inside HTML
+        function escape_html(text) {
+            return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        }
+
+        // show the worked example for the current task
+        function render_example() {
+            const ex = current_task.example;
+            document.getElementById('example').innerHTML =
+                '<p><strong>Question:</strong> ' + escape_html(ex.question) + '</p>' +
+                '<p>Broken query (runs, but gives the wrong rows):</p>' +
+                '<pre>' + escape_html(ex.broken) + '</pre>' +
+                '<p>Fixed query:</p>' +
+                '<pre>' + escape_html(ex.fixed) + '</pre>' +
+                '<p><strong>Why:</strong> ' + escape_html(ex.why) + '</p>';
+        }
+
+        // run a SQL query against the database
+        function run_sql(sql_string, database) {
+            const target = database || db;
+            const results = target.exec(sql_string);
             if (results.length > 0) {
                 return results[results.length - 1];
             }
@@ -192,9 +252,14 @@
             document.getElementById('hint').disabled = true;
             document.getElementById('feedback').style.display = 'none';
             document.getElementById('result').textContent = 'Run a query to see rows.';
+
+            document.getElementById('reflection_box').style.display = 'none';
+            document.getElementById('reflection').value = '';
+            document.getElementById('reflection_status').textContent = '';
+            render_example();
         }
 
-        // button Actions
+        // button actions
         document.getElementById('run').onclick = function () {
             try {
                 const sql = document.getElementById('sql').value;
@@ -216,13 +281,33 @@
 
                 document.getElementById('result').innerHTML = render_table(learner_res);
 
+                // if the practice data looks right, check again on the hidden database
+                let passed_hidden = true;
+                if (comparison.ok) {
+                    const hidden_learner = run_sql(sql, hidden_db);
+                    const hidden_expected = run_sql(current_task.expected, hidden_db);
+                    passed_hidden = compare_results(hidden_learner, hidden_expected).ok;
+                }
+
+                const final_ok = comparison.ok && passed_hidden;
+
                 const feedback_box = document.getElementById('feedback');
                 feedback_box.style.display = 'block';
-                feedback_box.textContent = describe_comparison(comparison);
-                feedback_box.className = comparison.ok ? 'card ok' : 'card bad';
+                if (comparison.ok && !passed_hidden) {
+                    feedback_box.textContent = 'Your query gives the right rows for the practice data, but not for a second hidden dataset. ' +
+                        'Make sure it works for any data, not just these values.';
+                } else {
+                    feedback_box.textContent = describe_comparison(comparison);
+                }
+                feedback_box.className = final_ok ? 'card ok' : 'card bad';
 
-                // If incorrect, unlock the hint button
-                if (!comparison.ok) {
+                log_event('submit', { correct: final_ok, passed_hidden: passed_hidden, hints_shown: hints_shown });
+
+                if (final_ok) {
+                    // if we get a correct answer, ask the learner to reflect
+                    document.getElementById('reflection_box').style.display = 'block';
+                } else {
+                    // if incorrect, unlock the hint button
                     document.getElementById('hint').disabled = false;
                 }
             } catch (err) {
@@ -237,11 +322,27 @@
                 feedback_box.textContent = 'Hint: ' + current_task.hints[hints_shown];
                 feedback_box.className = 'card bad';
                 hints_shown++;
+                log_event('hint', { hint_number: hints_shown });
 
                 if (hints_shown >= current_task.hints.length) {
                     document.getElementById('hint').disabled = true;
                 }
             }
+        };
+
+        document.getElementById('save_reflection').onclick = function () {
+            const text = document.getElementById('reflection').value;
+            log_event('reflection', { text: text });
+            document.getElementById('reflection_status').textContent = ' Saved.';
+        };
+
+        document.getElementById('export').onclick = function () {
+            const data = JSON.stringify(log_entries, null, 2);
+            const blob = new Blob([data], { type: 'application/json' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = 'debug-the-query-progress.json';
+            link.click();
         };
 
         document.getElementById('reset').onclick = function () {
@@ -260,9 +361,12 @@
             }
         }).then(function (SQL) {
             db = new SQL.Database();
-            db.run(SEED_SQL); // loads mock data from seed.js
+            db.run(SEED_SQL); // loads the mock data from seed.js
 
-            // populate the dropdown menu with tasks from tasks.js
+            hidden_db = new SQL.Database();
+            hidden_db.run(HIDDEN_SEED_SQL); // loads the hidden data from hidden_seed.js
+
+            // dropdown menu with tasks from tasks.js
             const task_select = document.getElementById('task');
             for (let i = 0; i < TASKS.length; i++) {
                 task_select.add(new Option(TASKS[i].title, i));
