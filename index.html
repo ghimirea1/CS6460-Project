@@ -98,6 +98,8 @@
     <main>
         <h1> Debug the Query </h1>
         <p> Each query runs without error but returns the wrong rows. Find the bug and fix it. </p>
+        <p> <a href="assessment.html" style="color: #4493f8;"> Take the assessment (Form A) </a> |
+            Feedback mode: <span id="mode_label"></span> </p>
 
         <!-- schema dropdown box -->
         <div class="card">
@@ -121,7 +123,7 @@
             <p id="question" style="margin: 8px 0 0;"> Question will load here... </p>
         </div>
 
-        <!-- worked example to study  first -->
+        <!-- worked example to study first -->
         <div class="card">
             <details open>
                 <summary style="cursor: pointer; color: #4493f8;"> Worked example: study this first </summary>
@@ -175,16 +177,22 @@
     <!-- code -->
     <script>
         let db = null;
-        let hidden_db = null;   // a second database with different data, used to catch hard coded answers
+        let hidden_db = null;
+
+        // evaluation condition: 'diagnostic' (default) or 'simple' (index.html?feedback=simple)
+        // in simple mode the learner only sees "correct" or "not correct yet", does not any hints
+        const url_params = new URLSearchParams(window.location.search);
+        const feedback_mode = url_params.get('feedback') === 'simple' ? 'simple' : 'diagnostic';   // a second database with different data, used to test against hard coded answers
         let current_task = TASKS[0];
         let hints_shown = 0;
-        let log_entries = [];   // every submit, hint and reflection is recorded here
+        let log_entries = [];   // every submit, hint and reflection will be recorded here
 
-        // record something the learner did (used for the progress export)
+        // record something the learner did, used for the progress export
         function log_event(type, details) {
             log_entries.push({
                 time: new Date().toISOString(),
                 task: current_task.id,
+                condition: feedback_mode,
                 type: type,
                 details: details
             });
@@ -293,7 +301,9 @@
 
                 const feedback_box = document.getElementById('feedback');
                 feedback_box.style.display = 'block';
-                if (comparison.ok && !passed_hidden) {
+                if (feedback_mode === 'simple') {
+                    feedback_box.textContent = final_ok ? 'Correct!' : 'Not correct yet. Try again.';
+                } else if (comparison.ok && !passed_hidden) {
                     feedback_box.textContent = 'Your query gives the right rows for the practice data, but not for a second hidden dataset. ' +
                         'Make sure it works for any data, not just these values.';
                 } else {
@@ -304,10 +314,10 @@
                 log_event('submit', { correct: final_ok, passed_hidden: passed_hidden, hints_shown: hints_shown });
 
                 if (final_ok) {
-                    // if we get a correct answer, ask the learner to reflect
+                    // if the answer is correct, ask the learner to reflect
                     document.getElementById('reflection_box').style.display = 'block';
-                } else {
-                    // if incorrect, unlock the hint button
+                } else if (feedback_mode === 'diagnostic') {
+                    // if it is incorrect, unlock the hint button (only in diagnostic mode)
                     document.getElementById('hint').disabled = false;
                 }
             } catch (err) {
@@ -354,22 +364,27 @@
             load_task(this.selectedIndex);
         };
 
-        // initialize SQLite database when page opens
+        // initialize the SQLite database when page opens
         initSqlJs({
             locateFile: function (filename) {
                 return 'https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/' + filename;
             }
         }).then(function (SQL) {
             db = new SQL.Database();
-            db.run(SEED_SQL); // loads the mock data from seed.js
+            db.run(SEED_SQL); // loads the data from seed.js
 
             hidden_db = new SQL.Database();
             hidden_db.run(HIDDEN_SEED_SQL); // loads the hidden data from hidden_seed.js
 
-            // dropdown menu with tasks from tasks.js
+            // list the dropdown menu with tasks from tasks.js
             const task_select = document.getElementById('task');
             for (let i = 0; i < TASKS.length; i++) {
                 task_select.add(new Option(TASKS[i].title, i));
+            }
+
+            document.getElementById('mode_label').textContent = feedback_mode;
+            if (feedback_mode === 'simple') {
+                document.getElementById('hint').style.display = 'none';
             }
 
             load_task(0);
