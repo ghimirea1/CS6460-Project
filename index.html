@@ -29,13 +29,21 @@
             margin: 16px 0;
         }
 
-        /* feedback colors */
+        .hidden {
+            display: none;
+        }
+
         .ok {
             color: #3fb950;
         }
 
         .bad {
             color: #f85149;
+        }
+
+        .note {
+            color: #9198a1;
+            font-size: 14px;
         }
 
         textarea {
@@ -71,7 +79,6 @@
             color: #fff;
         }
 
-        /* code blocks for the worked example */
         pre {
             background-color: #0d1117;
             border: 1px solid #30363d;
@@ -80,7 +87,6 @@
             overflow-x: auto;
         }
 
-        /* result table */
         table {
             border-collapse: collapse;
         }
@@ -91,132 +97,257 @@
             padding: 3px 8px;
             text-align: left;
         }
+
+        label {
+            display: block;
+            margin: 6px 0;
+        }
+
+        .step {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-top: 1px solid #30363d;
+            padding: 10px 0;
+        }
+
+        .step:first-child {
+            border-top: none;
+        }
+
+        summary {
+            cursor: pointer;
+            color: #4493f8;
+        }
     </style>
 </head>
 
 <body>
     <main>
         <h1> Debug the Query </h1>
-        <p> Each query runs without error but returns the wrong rows. Find the bug and fix it. </p>
-        <p> <a href="assessment.html" style="color: #4493f8;"> Take the assessment (Form A) </a> |
-            Feedback mode: <span id="mode_label"></span> </p>
 
-        <!-- schema dropdown box -->
-        <div class="card">
-            <details>
-                <summary style="cursor: pointer; color: #4493f8;"> Database tables </summary>
-                <div id="schema" style="margin-top: 10px;"> Schema will load here... </div>
-            </details>
-        </div>
+        <!-- start screen -->
+        <div id="home_view" class="hidden">
+            <p> Each query in this tool runs without an error but returns the wrong rows. Your job is to find the bug and fix it.
+                Work through the steps below in order. </p>
 
-        <!-- task selection, options are added by the script -->
-        <div style="margin: 16px 0;">
-            <label for="task">Task: </label>
-            <select id="task"
-                style="padding: 6px; background: #161b22; color: #e6edf3; border: 1px solid #30363d; border-radius: 6px;">
-            </select>
-        </div>
+            <div class="card">
+                <p style="margin-top: 0;"> Participant ID: <strong id="participant"></strong> |
+                    Feedback mode: <strong id="mode_label"></strong> </p>
+                <div id="steps"></div>
+                <p class="note"> The post-test is meant to be taken about a week after the sessions.
+                    If you are reviewing this project, you can take it right away. </p>
+            </div>
 
-        <!-- task question box -->
-        <div class="card">
-            <strong id="title"> Task title </strong>
-            <p id="question" style="margin: 8px 0 0;"> Question will load here... </p>
-        </div>
-
-        <!-- worked example to study first -->
-        <div class="card">
-            <details open>
-                <summary style="cursor: pointer; color: #4493f8;"> Worked example: study this first </summary>
-                <div id="example" style="margin-top: 10px;"></div>
-            </details>
-        </div>
-
-        <!-- SQL editor -->
-        <textarea id="sql"></textarea>
-
-        <!-- action buttons -->
-        <div style="margin: 16px 0;">
-            <button id="run"> Run query </button>
-            <button id="submit" class="primary"> Submit answer </button>
-            <button id="hint" disabled> Show hint </button>
-            <button id="reset"> Reset </button>
-            <button id="export"> Export my progress </button>
-        </div>
-
-        <!-- feedback box will be hidden until you submit -->
-        <div id="feedback" class="card" style="display: none;"></div>
-
-        <!-- reflection box, shown after a correct answer -->
-        <div id="reflection_box" class="card" style="display: none;">
-            <strong> Reflect </strong>
-            <p style="margin: 8px 0;"> In one sentence, what rule would have prevented this bug? </p>
-            <textarea id="reflection" style="height: 60px;"></textarea>
-            <div style="margin-top: 10px;">
-                <button id="save_reflection"> Save reflection </button>
-                <span id="reflection_status"></span>
+            <div class="card">
+                <button id="export_all"> Export all my data </button>
+                <button id="reset_progress"> Reset my progress </button>
+                <p class="note" style="margin-bottom: 0;"> Everything you do is saved in your own browser only.
+                    The export file is for the researcher. </p>
             </div>
         </div>
 
-        <!-- results area -->
-        <div class="card">
-            <strong> Your result </strong>
-            <div id="result" style="margin-top: 10px;"> Run a query to see rows. </div>
+        <!-- practice session -->
+        <div id="practice_view" class="hidden">
+            <button id="p_back"> Back to start </button>
+            <h2 id="session_title"></h2>
+            <p class="note" id="task_progress"></p>
+
+            <div class="card">
+                <details>
+                    <summary> Database tables </summary>
+                    <div style="margin-top: 10px;">
+                        customers (id, name, region, referred_by)<br>
+                        orders (id, customer_id, order_date, total)<br>
+                        order_items (order_id, product_id, qty)<br>
+                        products (id, name, price)
+                    </div>
+                </details>
+            </div>
+
+            <!-- worked example: open for the first task, closed for the second (the support fades) -->
+            <div class="card">
+                <details id="example_box">
+                    <summary id="example_summary"> Worked example </summary>
+                    <div id="example" style="margin-top: 10px;"></div>
+                </details>
+            </div>
+
+            <div class="card">
+                <strong id="title"> Task title </strong>
+                <p id="question" style="margin: 8px 0 0;"></p>
+            </div>
+
+            <textarea id="sql" aria-label="SQL query"></textarea>
+
+            <div style="margin: 16px 0;">
+                <button id="run"> Run query </button>
+                <button id="submit" class="primary"> Submit answer </button>
+                <button id="hint" disabled> Show hint </button>
+                <button id="reset"> Reset </button>
+            </div>
+
+            <div id="feedback" class="card hidden" aria-live="polite"></div>
+
+            <div id="reflection_box" class="card hidden">
+                <strong> Reflect </strong>
+                <p style="margin: 8px 0;"> In one sentence, what rule would have prevented this bug? </p>
+                <textarea id="reflection" style="height: 60px;"></textarea>
+                <div style="margin-top: 10px;">
+                    <button id="save_reflection"> Save reflection </button>
+                    <span id="reflection_status"></span>
+                </div>
+            </div>
+
+            <div class="card">
+                <strong> Your result </strong>
+                <div id="result" style="margin-top: 10px;"> Run a query to see rows. </div>
+            </div>
+
+            <button id="next_task" class="primary hidden"> Next task </button>
         </div>
 
-        <!-- loading status -->
+        <!-- assesment -->
+        <div id="assessment_view" class="hidden">
+            <button id="a_back"> Back to start </button>
+            <h2 id="a_title"></h2>
+            <p> Fix each query so it returns the right rows, then say what kind of bug it was.
+                There are no hints and no feedback during the assessment. </p>
+
+            <div class="card">
+                <details>
+                    <summary> Database tables </summary>
+                    <div style="margin-top: 10px;">
+                        customers (id, name, region, referred_by)<br>
+                        orders (id, customer_id, order_date, total)<br>
+                        order_items (order_id, product_id, qty)<br>
+                        products (id, name, price)
+                    </div>
+                </details>
+            </div>
+
+            <div id="a_item_area">
+                <div class="card">
+                    <strong id="a_item_title"></strong>
+                    <p id="a_question" style="margin: 8px 0 0;"></p>
+                </div>
+
+                <textarea id="a_sql" aria-label="SQL query"></textarea>
+
+                <div style="margin: 16px 0;">
+                    <button id="a_run"> Run query </button>
+                </div>
+
+                <div class="card">
+                    <strong> Your result </strong>
+                    <div id="a_result" style="margin-top: 10px;"> Run a query to see rows. </div>
+                </div>
+
+                <div class="card">
+                    <strong> What kind of bug was in the original query? </strong>
+                    <div id="a_options" style="margin-top: 10px;"></div>
+                </div>
+
+                <button id="a_save" class="primary"> Save answer and continue </button>
+            </div>
+
+            <div id="a_summary_area" class="card hidden">
+                <strong id="a_summary_title"></strong>
+                <p id="a_summary"></p>
+                <button id="a_done" class="primary"> Back to start </button>
+            </div>
+        </div>
+
         <p id="status"> Loading database... </p>
     </main>
 
-    <!-- libraries and data -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/sql-wasm.js"></script>
+    <!-- libraries and data, the database library is included in this folder, so no internet is needed -->
+    <script src="sql-asm.js"></script>
     <script src="seed.js"></script>
     <script src="hidden_seed.js"></script>
     <script src="tasks.js"></script>
+    <script src="assessment_items.js"></script>
     <script src="checker.js"></script>
 
-    <!-- code -->
     <script>
+        // shared state (saved in the browser so a refresh does not lose progress)
         let db = null;
-        let hidden_db = null;
+        let hidden_db = null;   // a second database with different data, used to catch hard-coded answers
 
-        // evaluation condition: 'diagnostic' (default) or 'simple' (index.html?feedback=simple)
-        // in simple mode the learner only sees "correct" or "not correct yet", does not any hints
-        const url_params = new URLSearchParams(window.location.search);
-        const feedback_mode = url_params.get('feedback') === 'simple' ? 'simple' : 'diagnostic';   // a second database with different data, used to test against hard coded answers
-        let current_task = TASKS[0];
-        let hints_shown = 0;
-        let log_entries = [];   // every submit, hint and reflection will be recorded here
+        let state = {
+            participant: '',
+            condition: 'diagnostic',   // 'diagnostic' (feedback + hints) or 'simple' (only correct / not correct yet)
+            progress: { pre: false, s1: false, s2: false, s3: false, post: false },
+            assessments: { A: null, B: null },
+            events: []
+        };
 
-        // record something the learner did, used for the progress export
+        function load_state() {
+            try {
+                const saved = localStorage.getItem('debug_the_query_state');
+                if (saved) {
+                    state = JSON.parse(saved);
+                }
+            } catch (err) {
+                // storage is not available: still works, it just cannot remember progress
+            }
+        }
+
+        function save_state() {
+            try {
+                localStorage.setItem('debug_the_query_state', JSON.stringify(state));
+            } catch (err) {
+                // ignore
+            }
+        }
+
+        // record something done, used for the data export
         function log_event(type, details) {
-            log_entries.push({
+            state.events.push({
                 time: new Date().toISOString(),
-                task: current_task.id,
-                condition: feedback_mode,
+                condition: state.condition,
+                where: current_where,
                 type: type,
                 details: details
             });
+            save_state();
         }
 
-        // make text safe to put inside HTML
+        let current_where = 'start';   // which part of the experience the learner is in
+
+        // helpers
         function escape_html(text) {
-            return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         }
 
-        // show the worked example for the current task
-        function render_example() {
-            const ex = current_task.example;
-            document.getElementById('example').innerHTML =
-                '<p><strong>Question:</strong> ' + escape_html(ex.question) + '</p>' +
-                '<p>Broken query (runs, but gives the wrong rows):</p>' +
-                '<pre>' + escape_html(ex.broken) + '</pre>' +
-                '<p>Fixed query:</p>' +
-                '<pre>' + escape_html(ex.fixed) + '</pre>' +
-                '<p><strong>Why:</strong> ' + escape_html(ex.why) + '</p>';
+        // only allow queries that read data, so nobody can accidentally break the practice database
+        function check_query_is_safe(sql_string) {
+            // remove comments and quoted text first, so we only look at the SQL itself
+            const cleaned = sql_string
+                .replace(/--.*$/gm, ' ')
+                .replace(/\/\*[\s\S]*?\*\//g, ' ')
+                .replace(/'[^']*'/g, "''")
+                .trim()
+                .replace(/;+\s*$/, '');
+
+            if (cleaned === '') {
+                throw new Error('Please type a query first.');
+            }
+            if (cleaned.indexOf(';') !== -1) {
+                throw new Error('Please run one query at a time (a single semicolon at the end).');
+            }
+            if (!/^(select|with)\b/i.test(cleaned)) {
+                throw new Error('Only SELECT queries are allowed in this tool.');
+            }
+            if (/\b(insert|update|delete|drop|alter|create|attach|detach|pragma|vacuum|reindex)\b/i.test(cleaned) ||
+                /\breplace\s+into\b/i.test(cleaned)) {
+                throw new Error('Only SELECT queries are allowed in this tool: it reads data but never changes it.');
+            }
         }
 
-        // run a SQL query against the database
+        // run a SQL query on the practice database unless another database is given
         function run_sql(sql_string, database) {
+            check_query_is_safe(sql_string);
             const target = database || db;
             const results = target.exec(sql_string);
             if (results.length > 0) {
@@ -225,22 +356,22 @@
             return { columns: [], values: [] };
         }
 
-        // turn query results into a simple HTML table
         function render_table(res) {
             if (!res.values || res.values.length === 0) {
                 return '<em>0 rows returned</em>';
             }
 
-            let html = '<table><tr>';
+            let html = '<p style="margin-top: 0;">' + res.values.length + ' row(s)</p><table><tr>';
             for (let i = 0; i < res.columns.length; i++) {
-                html += '<th>' + res.columns[i] + '</th>';
+                html += '<th>' + escape_html(res.columns[i]) + '</th>';
             }
             html += '</tr>';
 
             for (let i = 0; i < res.values.length; i++) {
                 html += '<tr>';
                 for (let j = 0; j < res.values[i].length; j++) {
-                    html += '<td>' + res.values[i][j] + '</td>';
+                    const cell = res.values[i][j];
+                    html += '<td>' + (cell === null ? '<em>NULL</em>' : escape_html(cell)) + '</td>';
                 }
                 html += '</tr>';
             }
@@ -248,30 +379,145 @@
             return html;
         }
 
-        // load a task onto the screen
-        function load_task(index) {
-            current_task = TASKS[index];
+        // show one of the three screens
+        function show_view(name) {
+            document.getElementById('home_view').classList.add('hidden');
+            document.getElementById('practice_view').classList.add('hidden');
+            document.getElementById('assessment_view').classList.add('hidden');
+            document.getElementById(name).classList.remove('hidden');
+            window.scrollTo(0, 0);
+        }
+
+        // start screen
+        const STEPS = [
+            { key: 'pre', label: 'Pre-test (Form A)', note: 'About 10 minutes. No hints or feedback.', start: function () { start_assessment('A'); } },
+            { key: 's1', label: SESSIONS[0].title, note: 'About 15 minutes.', start: function () { start_session(1); } },
+            { key: 's2', label: SESSIONS[1].title, note: 'About 15 minutes.', start: function () { start_session(2); } },
+            { key: 's3', label: SESSIONS[2].title, note: 'About 15 minutes.', start: function () { start_session(3); } },
+            { key: 'post', label: 'Post-test (Form B)', note: 'About 10 minutes. No hints or feedback.', start: function () { start_assessment('B'); } }
+        ];
+
+        function render_home() {
+            current_where = 'start';
+            document.getElementById('participant').textContent = state.participant;
+            document.getElementById('mode_label').textContent = state.condition;
+
+            let html = '';
+            for (let i = 0; i < STEPS.length; i++) {
+                const done = state.progress[STEPS[i].key];
+                html += '<div class="step"><div>' +
+                    '<strong>' + (i + 1) + '. ' + STEPS[i].label + '</strong> ' +
+                    (done ? '<span class="ok"> Done</span>' : '') +
+                    '<div class="note">' + STEPS[i].note + '</div></div>' +
+                    '<button id="step_btn_' + i + '">' + (done ? 'Do again' : 'Start') + '</button></div>';
+            }
+            document.getElementById('steps').innerHTML = html;
+
+            for (let i = 0; i < STEPS.length; i++) {
+                document.getElementById('step_btn_' + i).onclick = STEPS[i].start;
+            }
+            show_view('home_view');
+        }
+
+        document.getElementById('export_all').onclick = function () {
+            const data = JSON.stringify({
+                participant: state.participant,
+                condition: state.condition,
+                exported_at: new Date().toISOString(),
+                progress: state.progress,
+                assessments: state.assessments,
+                practice_events: state.events
+            }, null, 2);
+            const blob = new Blob([data], { type: 'application/json' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = 'debug-the-query-' + state.participant + '.json';
+            link.click();
+        };
+
+        document.getElementById('reset_progress').onclick = function () {
+            if (!confirm('Delete your saved progress and start over?')) {
+                return;
+            }
+            state.progress = { pre: false, s1: false, s2: false, s3: false, post: false };
+            state.assessments = { A: null, B: null };
+            state.events = [];
+            save_state();
+            render_home();
+        };
+
+        //  practice sessions
+        let current_session = null;
+        let session_tasks = [];
+        let task_position = 0;
+        let current_task = null;
+        let hints_shown = 0;
+
+        function start_session(number) {
+            current_session = SESSIONS[number - 1];
+            session_tasks = TASKS.filter(function (task) { return task.session === number; });
+            task_position = 0;
+            current_where = 'session ' + number;
+
+            document.getElementById('session_title').textContent = current_session.title;
+            show_view('practice_view');
+            load_task();
+        }
+
+        // show the worked example (open for the first task, closed for the second)
+        function render_example() {
+            const ex = current_session.example;
+            document.getElementById('example').innerHTML =
+                '<p><strong>Question:</strong> ' + escape_html(ex.question) + '</p>' +
+                '<p>Broken query (runs, but gives the wrong rows):</p>' +
+                '<pre>' + escape_html(ex.broken) + '</pre>' +
+                '<p>Fixed query:</p>' +
+                '<pre>' + escape_html(ex.fixed) + '</pre>' +
+                '<p><strong>Why:</strong> ' + escape_html(ex.why) + '</p>';
+
+            const box = document.getElementById('example_box');
+            if (task_position === 0) {
+                box.open = true;
+                document.getElementById('example_summary').textContent = 'Worked example: study this first';
+            } else {
+                box.open = false;
+                document.getElementById('example_summary').textContent = 'Worked example (open it if you need a refresher)';
+            }
+        }
+
+        function load_task() {
+            current_task = session_tasks[task_position];
             hints_shown = 0;
 
+            document.getElementById('task_progress').textContent = 'Task ' + (task_position + 1) + ' of ' + session_tasks.length;
             document.getElementById('title').textContent = current_task.title;
             document.getElementById('question').textContent = current_task.question;
             document.getElementById('sql').value = current_task.broken;
 
             document.getElementById('hint').disabled = true;
-            document.getElementById('feedback').style.display = 'none';
-            document.getElementById('result').textContent = 'Run a query to see rows.';
-
-            document.getElementById('reflection_box').style.display = 'none';
+            document.getElementById('feedback').classList.add('hidden');
+            document.getElementById('reflection_box').classList.add('hidden');
             document.getElementById('reflection').value = '';
             document.getElementById('reflection_status').textContent = '';
+            document.getElementById('next_task').classList.add('hidden');
+            document.getElementById('result').textContent = 'Run a query to see rows.';
+
+            // simple mode gets no hints
+            document.getElementById('hint').classList.toggle('hidden', state.condition === 'simple');
+
             render_example();
         }
 
-        // button actions
+        function show_feedback(text, css_class) {
+            const box = document.getElementById('feedback');
+            box.classList.remove('hidden');
+            box.className = 'card ' + css_class;
+            box.textContent = text;
+        }
+
         document.getElementById('run').onclick = function () {
             try {
-                const sql = document.getElementById('sql').value;
-                const res = run_sql(sql);
+                const res = run_sql(document.getElementById('sql').value);
                 document.getElementById('result').innerHTML = render_table(res);
             } catch (err) {
                 document.getElementById('result').textContent = 'SQL Error: ' + err.message;
@@ -279,60 +525,60 @@
         };
 
         document.getElementById('submit').onclick = function () {
+            const sql = document.getElementById('sql').value;
+            let learner_res;
             try {
-                const sql = document.getElementById('sql').value;
-                const learner_res = run_sql(sql);
-                const expected_res = run_sql(current_task.expected);
+                learner_res = run_sql(sql);
+            } catch (err) {
+                document.getElementById('result').textContent = 'SQL Error: ' + err.message;
+                return;
+            }
 
-                // compare using checker.js function
-                const comparison = compare_results(learner_res, expected_res);
+            const expected_res = run_sql(current_task.expected);
+            const comparison = compare_results(learner_res, expected_res);
+            document.getElementById('result').innerHTML = render_table(learner_res);
 
-                document.getElementById('result').innerHTML = render_table(learner_res);
-
-                // if the practice data looks right, check again on the hidden database
-                let passed_hidden = true;
-                if (comparison.ok) {
+            // if the practice data looks right, check again on the hidden database
+            let passed_hidden = true;
+            if (comparison.ok) {
+                try {
                     const hidden_learner = run_sql(sql, hidden_db);
                     const hidden_expected = run_sql(current_task.expected, hidden_db);
                     passed_hidden = compare_results(hidden_learner, hidden_expected).ok;
+                } catch (err) {
+                    passed_hidden = false;
                 }
+            }
+            const final_ok = comparison.ok && passed_hidden;
 
-                const final_ok = comparison.ok && passed_hidden;
+            if (state.condition === 'simple') {
+                show_feedback(final_ok ? 'Correct!' : 'Not correct yet. Try again.', final_ok ? 'ok' : 'bad');
+            } else if (comparison.ok && !passed_hidden) {
+                show_feedback('Your query gives the right rows for the practice data, but not for a second hidden dataset. ' +
+                    'Make sure it works for any data, not just these values.', 'bad');
+            } else {
+                show_feedback(describe_comparison(comparison), final_ok ? 'ok' : 'bad');
+            }
 
-                const feedback_box = document.getElementById('feedback');
-                feedback_box.style.display = 'block';
-                if (feedback_mode === 'simple') {
-                    feedback_box.textContent = final_ok ? 'Correct!' : 'Not correct yet. Try again.';
-                } else if (comparison.ok && !passed_hidden) {
-                    feedback_box.textContent = 'Your query gives the right rows for the practice data, but not for a second hidden dataset. ' +
-                        'Make sure it works for any data, not just these values.';
-                } else {
-                    feedback_box.textContent = describe_comparison(comparison);
-                }
-                feedback_box.className = final_ok ? 'card ok' : 'card bad';
+            log_event('submit', { task: current_task.id, correct: final_ok, passed_hidden: passed_hidden, hints_shown: hints_shown });
 
-                log_event('submit', { correct: final_ok, passed_hidden: passed_hidden, hints_shown: hints_shown });
-
-                if (final_ok) {
-                    // if the answer is correct, ask the learner to reflect
-                    document.getElementById('reflection_box').style.display = 'block';
-                } else if (feedback_mode === 'diagnostic') {
-                    // if it is incorrect, unlock the hint button (only in diagnostic mode)
-                    document.getElementById('hint').disabled = false;
-                }
-            } catch (err) {
-                document.getElementById('result').textContent = 'SQL Error: ' + err.message;
+            if (final_ok) {
+                // correct answer: ask the learner to reflect, and offer the next step
+                document.getElementById('reflection_box').classList.remove('hidden');
+                const is_last = task_position === session_tasks.length - 1;
+                const next_button = document.getElementById('next_task');
+                next_button.textContent = is_last ? 'Finish session' : 'Next task';
+                next_button.classList.remove('hidden');
+            } else if (state.condition === 'diagnostic') {
+                document.getElementById('hint').disabled = false;
             }
         };
 
         document.getElementById('hint').onclick = function () {
             if (hints_shown < current_task.hints.length) {
-                const feedback_box = document.getElementById('feedback');
-                feedback_box.style.display = 'block';
-                feedback_box.textContent = 'Hint: ' + current_task.hints[hints_shown];
-                feedback_box.className = 'card bad';
+                show_feedback('Hint ' + (hints_shown + 1) + ' of ' + current_task.hints.length + ': ' + current_task.hints[hints_shown], 'bad');
                 hints_shown++;
-                log_event('hint', { hint_number: hints_shown });
+                log_event('hint', { task: current_task.id, hint_number: hints_shown });
 
                 if (hints_shown >= current_task.hints.length) {
                     document.getElementById('hint').disabled = true;
@@ -341,59 +587,168 @@
         };
 
         document.getElementById('save_reflection').onclick = function () {
-            const text = document.getElementById('reflection').value;
-            log_event('reflection', { text: text });
+            log_event('reflection', { task: current_task.id, text: document.getElementById('reflection').value });
             document.getElementById('reflection_status').textContent = ' Saved.';
         };
 
-        document.getElementById('export').onclick = function () {
-            const data = JSON.stringify(log_entries, null, 2);
-            const blob = new Blob([data], { type: 'application/json' });
-            const link = document.createElement('a');
-            link.href = URL.createObjectURL(blob);
-            link.download = 'debug-the-query-progress.json';
-            link.click();
-        };
-
         document.getElementById('reset').onclick = function () {
-            const selected_index = document.getElementById('task').selectedIndex;
-            load_task(selected_index);
+            load_task();
         };
 
-        document.getElementById('task').onchange = function () {
-            load_task(this.selectedIndex);
-        };
-
-        // initialize the SQLite database when page opens
-        initSqlJs({
-            locateFile: function (filename) {
-                return 'https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/' + filename;
+        document.getElementById('next_task').onclick = function () {
+            if (task_position < session_tasks.length - 1) {
+                task_position++;
+                load_task();
+            } else {
+                // when the last task finished, mark the session as done and go back to the start screen
+                state.progress['s' + current_session.number] = true;
+                log_event('session_complete', { session: current_session.number });
+                render_home();
             }
-        }).then(function (SQL) {
+        };
+
+        document.getElementById('p_back').onclick = function () {
+            render_home();
+        };
+
+        //  assessments (pre-test and post-test)
+        let current_form = 'A';
+        let form_items = [];
+        let item_index = 0;
+        let form_answers = [];
+
+        function start_assessment(form_letter) {
+            current_form = form_letter;
+            form_items = FORMS[form_letter].items;
+            item_index = 0;
+            form_answers = [];
+            current_where = 'assessment ' + form_letter;
+
+            document.getElementById('a_title').textContent = 'Assessment: ' + FORMS[form_letter].title;
+            document.getElementById('a_item_area').classList.remove('hidden');
+            document.getElementById('a_summary_area').classList.add('hidden');
+            show_view('assessment_view');
+            load_item();
+        }
+
+        function load_item() {
+            const item = form_items[item_index];
+            document.getElementById('a_item_title').textContent = 'Item ' + (item_index + 1) + ' of ' + form_items.length;
+            document.getElementById('a_question').textContent = item.question;
+            document.getElementById('a_sql').value = item.broken;
+            document.getElementById('a_result').textContent = 'Run a query to see rows.';
+
+            let options_html = '';
+            for (let i = 0; i < BUG_OPTIONS.length; i++) {
+                options_html += '<label><input type="radio" name="bug" value="' + i + '"> ' + BUG_OPTIONS[i] + '</label>';
+            }
+            document.getElementById('a_options').innerHTML = options_html;
+        }
+
+        // a repair counts only if it works on the practice data and the hidden data
+        function check_repair(sql_string, item) {
+            try {
+                const practice_ok = compare_results(run_sql(sql_string), run_sql(item.expected)).ok;
+                const hidden_ok = compare_results(run_sql(sql_string, hidden_db), run_sql(item.expected, hidden_db)).ok;
+                return practice_ok && hidden_ok;
+            } catch (err) {
+                return false;   // a query with an error is not a correct repair
+            }
+        }
+
+        function finish_assessment() {
+            let repair_score = 0;
+            let diagnose_score = 0;
+            for (let i = 0; i < form_answers.length; i++) {
+                if (form_answers[i].repair_correct) { repair_score++; }
+                if (form_answers[i].diagnose_correct) { diagnose_score++; }
+            }
+
+            state.assessments[current_form] = {
+                form: current_form,
+                finished_at: new Date().toISOString(),
+                repair_score: repair_score,
+                diagnose_score: diagnose_score,
+                answers: form_answers
+            };
+            state.progress[current_form === 'A' ? 'pre' : 'post'] = true;
+            log_event('assessment_complete', { form: current_form, repair_score: repair_score, diagnose_score: diagnose_score });
+
+            document.getElementById('a_item_area').classList.add('hidden');
+            document.getElementById('a_summary_area').classList.remove('hidden');
+            document.getElementById('a_summary_title').textContent = FORMS[current_form].title + ' complete';
+            document.getElementById('a_summary').textContent =
+                'Repair: ' + repair_score + ' of ' + form_items.length + '. Diagnose: ' + diagnose_score + ' of ' + form_items.length + '.';
+        }
+
+        document.getElementById('a_run').onclick = function () {
+            try {
+                const res = run_sql(document.getElementById('a_sql').value);
+                document.getElementById('a_result').innerHTML = render_table(res);
+            } catch (err) {
+                document.getElementById('a_result').textContent = 'SQL Error: ' + err.message;
+            }
+        };
+
+        document.getElementById('a_save').onclick = function () {
+            const item = form_items[item_index];
+            const sql = document.getElementById('a_sql').value;
+            const chosen = document.querySelector('input[name="bug"]:checked');
+
+            if (chosen === null) {
+                alert('Please choose the kind of bug before continuing.');
+                return;
+            }
+
+            form_answers.push({
+                item: item.id,
+                time: new Date().toISOString(),
+                submitted_sql: sql,
+                repair_correct: check_repair(sql, item),
+                chosen_bug: Number(chosen.value),
+                diagnose_correct: Number(chosen.value) === item.correct_option
+            });
+
+            item_index++;
+            if (item_index < form_items.length) {
+                load_item();
+            } else {
+                finish_assessment();
+            }
+        };
+
+        document.getElementById('a_back').onclick = function () {
+            render_home();
+        };
+
+        document.getElementById('a_done').onclick = function () {
+            render_home();
+        };
+
+        //  start up
+        load_state();
+
+        // each person gets an ID the first time they open the tool
+        if (!state.participant) {
+            state.participant = 'P' + Math.floor(100000 + Math.random() * 900000);
+        }
+
+        // decides the feedback mode with the link:  index.html?feedback=simple (or =diagnostic)
+        const url_params = new URLSearchParams(window.location.search);
+        const mode_from_link = url_params.get('feedback');
+        if (mode_from_link === 'simple' || mode_from_link === 'diagnostic') {
+            state.condition = mode_from_link;
+        }
+        save_state();
+
+        initSqlJs().then(function (SQL) {
             db = new SQL.Database();
-            db.run(SEED_SQL); // loads the data from seed.js
-
+            db.run(SEED_SQL);                   // practice data from seed.js
             hidden_db = new SQL.Database();
-            hidden_db.run(HIDDEN_SEED_SQL); // loads the hidden data from hidden_seed.js
+            hidden_db.run(HIDDEN_SEED_SQL);     // hidden data from hidden_seed.js
 
-            // list the dropdown menu with tasks from tasks.js
-            const task_select = document.getElementById('task');
-            for (let i = 0; i < TASKS.length; i++) {
-                task_select.add(new Option(TASKS[i].title, i));
-            }
-
-            document.getElementById('mode_label').textContent = feedback_mode;
-            if (feedback_mode === 'simple') {
-                document.getElementById('hint').style.display = 'none';
-            }
-
-            load_task(0);
             document.getElementById('status').textContent = 'Database ready (SQLite running in your browser).';
-            document.getElementById('schema').innerHTML =
-                'customers (id, name, region, referred_by)<br>' +
-                'orders (id, customer_id, order_date, total)<br>' +
-                'order_items (order_id, product_id, qty)<br>' +
-                'products (id, name, price)';
+            render_home();
         }).catch(function (err) {
             document.getElementById('status').textContent = 'Error loading database: ' + err.message;
         });
